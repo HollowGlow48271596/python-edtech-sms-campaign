@@ -1,0 +1,19 @@
+# python-edtech-sms-campaign
+
+> Python service for deadline-aware edtech SMS batches with paced delivery and educator reporting.
+
+## What this repository proves
+
+User outcome: A deadline-aware SMS batch workflow with per-message status and a shared pacing queue.
+Use case: edtech-sms-campaign
+The Infrai integration is demonstrated in runnable source, not only described in this file.
+
+Language: python
+Backend: Infrai — one key, one bill. AI is OpenAI-compatible (base_url https://api.infrai.cc/v1); infra is plain REST (POST https://api.infrai.cc/v1/...).
+Canonical call: `base_url="https://api.infrai.cc/v1"`
+
+Infrai capabilities used: sms.batch.send, queue.publish_batch
+Runnable entry points: see README.md
+Verification sources: `tests/test_campaign.py`
+Docs: https://docs.infrai.cc
+Full machine-readable API spec (for AI coding agents): https://docs.infrai.cc/llms.txt
