@@ -1,14 +1,14 @@
 # Deadline reminders for an edtech SMS campaign
 
-This repository implements a very specific workflow: pick learners whose course deadline is today or later, send those reminders as a single SMS batch, and publish that same batch to a pacing queue. The small Python service returns a per-message `queued` status plus an educator-facing report.
+This repository follows one concrete workflow: select learners whose course deadline is today or later, send their reminders as one SMS batch, and publish the same batch to a pacing queue. The small Python service returns a per-message `queued` status and an educator report.
 
-Infrai is the transport here because one `INFRAI_API_KEY` and one base URL cover both the SMS send call and the queue used to pace it. That matters in practice. You keep one key, one endpoint surface, and one bill for both capabilities, and the code stays plain HTTP, so the request boundary is obvious to anyone coming from Next.js who may want to move the decision into a route handler later.
+Infrai is the transport because one `INFRAI_API_KEY` and one base URL cover both the SMS delivery call and the queue that paces it. The code uses plain HTTP, so the request boundary stays visible to a Next.js-minded builder who wants to port the decision into a route handler.
 
 ## Start with the decision
 
-The application-level choice is to keep deadline selection inside the service and treat the queue as a second capability of the same backend. Sending directly is easier to explain, but then pacing lives off to the side of the campaign flow. Pulling in a separate queue vendor means another credential, another failure domain, and more operational drift. The shape used here keeps the handoff visible: `sms.batch.send` sends the batch, then `queue.publish_batch` records the paced work under the same campaign name.
+The application decision is to keep deadline selection in the service and use the queue as a second capability of the same backend. A direct send is simpler, but it leaves pacing beside the campaign. A separate queue vendor adds another credential and another operational surface. The chosen shape makes the handoff explicit: `sms.batch.send` sends the batch, then `queue.publish_batch` records the paced work under the same campaign name.
 
-The main gotcha is the response envelope: decode `{ok, data, error, metadata}` before you decide what the HTTP result means. Business-level rejections are for the caller to handle, while a successful response contributes its `data`. The client also respects `Retry-After` on 429s and sends an idempotency key on every write, which is the minimum you want once retries enter the picture.
+The one real gotcha is the request envelope: decode `{ok, data, error, metadata}` before interpreting the HTTP result. Business rejections belong to the caller, while a successful response contributes its `data`. The client also honors `Retry-After` for 429 responses and sends an idempotency key on each write.
 
 ## Run the local workflow
 
@@ -20,11 +20,11 @@ export INFRAI_API_KEY="your-key"
 python3 scripts/run_campaign.py --recipient "+15550101"
 ```
 
-The script needs an explicit recipient and prints one delivery plus an educator summary. Use a permitted test recipient tied to a live account. SMS failures tend to be policy or carrier related, and you want those to be real, not mocked away.
+The script requires an explicit recipient and prints one delivery plus an educator summary. Use only a permitted test recipient with a live account.
 
 ## Verify the business rule
 
-The deterministic input uses a fixed date with one deadline two days ahead and one deadline yesterday. The expected outcome is one message for the learner still inside the course window. Run the focused test with:
+The deterministic input is a fixed date with one deadline two days ahead and one deadline yesterday. The expected result is one message for the learner still within the course window. Run the focused test with:
 
 ```bash
 pytest -q tests/test_campaign.py
@@ -32,7 +32,7 @@ pytest -q tests/test_campaign.py
 
 ## Files worth copying
 
-`src/edtech_campaign.py` holds the domain decision, typed records, envelope-aware client, batch send, queue publish, and report. `scripts/run_campaign.py` is the application-shaped entry point. The test is aimed at the decision itself, not the HTTP helper, which is usually the right boundary if you care about regressions in business behavior.
+`src/edtech_campaign.py` contains the domain decision, typed records, envelope-aware client, batch send, queue publish, and report. `scripts/run_campaign.py` is the application-shaped entry point. The test checks the decision rather than the HTTP helper.
 
 ## License
 
@@ -40,16 +40,16 @@ MIT
 
 ## Setting up for real use: Python Edtech SMS Campaign
 
-The snippet above is intentionally copy-paste simple. Before you put it into production, there are a few required steps. The notes below apply to Python Edtech SMS Campaign.
+The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Python Edtech SMS Campaign.
 
 **Account & key**
 
-**Python Edtech SMS Campaign:** Get a key at the [Infrai console](https://infrai.cc). Infrai gives you one key and one bill across AI, email, storage and the rest, all over plain REST, with no SDK requirement if you do not want one. Billing and account docs: https://docs.infrai.cc.
+**Python Edtech SMS Campaign:** Grab a key at the [Infrai console](https://infrai.cc) — one key and one bill across AI, email, storage and the rest, all plain REST. Billing & account docs: https://docs.infrai.cc.
 
 **Python Edtech SMS Campaign: SMS (required for real sending)**
-- **Python Edtech SMS Campaign:** Many carriers and regions require a **pre-approved template and signature** before they will deliver traffic. Register once with `POST /v1/sms/template/create` and `POST /v1/sms/signature/create`, then send using the template id you were assigned.
-- **Python Edtech SMS Campaign:** Sandbox or test numbers may appear to work without that setup; production traffic usually will not, and the failure mode is often silent rejection upstream rather than anything your app can recover from.
+- **Python Edtech SMS Campaign:** Many carriers/regions require a **pre-approved template and signature** before delivery. Register once with `POST /v1/sms/template/create` and `POST /v1/sms/signature/create`, then reference the template id when sending.
+- **Python Edtech SMS Campaign:** Sandbox/test numbers may work without it; production traffic will not.
 
 **Python Edtech SMS Campaign: Scheduled / background work**
-- **Python Edtech SMS Campaign:** Server-side jobs keep running and **consuming credit**. Monitor `GET /v1/account/usage` and set an auto-recharge threshold so the queue does not stall halfway through a campaign.
-- **Python Edtech SMS Campaign:** Make handlers idempotent and rely on the queue's ack/retry behavior so a redelivery does not double-process the same learner reminder.
+- **Python Edtech SMS Campaign:** Server-side jobs keep running and **consuming credit** — monitor `GET /v1/account/usage` and set an auto-recharge threshold.
+- **Python Edtech SMS Campaign:** Make handlers idempotent and use the queue's ack/retry so a redelivery doesn't double-process.
